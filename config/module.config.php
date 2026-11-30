@@ -16,12 +16,41 @@ return [
             ],
     ],
     'controllers' => [
+        'invokables' => [
+            'Sitemaps\Controller\GlobalSitemapsController' => Sitemaps\Controller\GlobalSitemapsController::class,
+        ],
         'factories' => [
             'Sitemaps\Controller\Site\SitemapsController' => Sitemaps\Service\Controller\Site\SitemapsControllerFactory::class,
         ]
     ],
+    'controller_plugins' => [
+        'factories' => [
+            'sitemapsList' => Sitemaps\Service\ControllerPlugin\SitemapsListFactory::class,
+        ],
+    ],
     'router' => [
         'routes' => [
+            // Global sitemap at the root of Omeka, enabled in the main settings.
+            'sitemaps-global' => [
+                'type' => 'Literal',
+                'options' => [
+                    'route' => '/sitemap.xml',
+                    'defaults' => [
+                        'controller' => 'Sitemaps\Controller\GlobalSitemapsController',
+                        'action' => 'sitemap',
+                    ],
+                ],
+            ],
+            'sitemaps-global-index' => [
+                'type' => 'Literal',
+                'options' => [
+                    'route' => '/sitemapindex.xml',
+                    'defaults' => [
+                        'controller' => 'Sitemaps\Controller\GlobalSitemapsController',
+                        'action' => 'index',
+                    ],
+                ],
+            ],
             'site' => [
                 'child_routes' => [
                     'sitemap' => [

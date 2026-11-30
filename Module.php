@@ -40,7 +40,8 @@ class Module extends AbstractModule
         $acl->allow(
             null,
             [
-                'Sitemaps\Controller\Site\SitemapsController'
+                'Sitemaps\Controller\Site\SitemapsController',
+                'Sitemaps\Controller\GlobalSitemapsController',
             ],
             null
             );
@@ -52,6 +53,13 @@ class Module extends AbstractModule
     public function attachListeners(
         SharedEventManagerInterface $sharedEventManager
         ) {
+            // Attach to main settings form to add the global sitemap setting.
+            $sharedEventManager->attach(
+                'Omeka\Form\SettingForm',
+                'form.add_elements',
+                [$this, 'addSitemapsSetting']
+            );
+
             // Attach to site settings form to add the module settings
             $sharedEventManager->attach(
                 'Omeka\Form\SiteSettingsForm',
@@ -63,8 +71,22 @@ class Module extends AbstractModule
                 );
     }
     
+    public function install(ServiceLocatorInterface $serviceLocator)
+    {
+        $serviceLocator->get('Omeka\Settings')->set('sitemaps_enable_global', '1');
+    }
+
+    public function upgrade($oldVersion, $newVersion, ServiceLocatorInterface $serviceLocator)
+    {
+        if (version_compare((string) $oldVersion, '1.3', '<')) {
+            $serviceLocator->get('Omeka\Settings')->set('sitemaps_enable_global', '1');
+        }
+    }
+
     public function uninstall(ServiceLocatorInterface $serviceLocator)
     {
+        $serviceLocator->get('Omeka\Settings')->delete('sitemaps_enable_global');
+
         $api = $serviceLocator->get('Omeka\ApiManager');
         $sites = $api->search('sites', [])->getContent();
         $siteSettings = $serviceLocator->get('Omeka\Settings\Site');
@@ -77,6 +99,36 @@ class Module extends AbstractModule
         }
     }
     
+    /**
+     * Add the setting of the global sitemap to the main settings form.
+     */
+    public function addSitemapsSetting(EventInterface $event): void
+    {
+        /** @var \Omeka\Form\SettingForm $form */
+        $form = $event->getTarget();
+        $groups = $form->getOption('element_groups') ?: [];
+        $groups['sitemaps'] = 'Sitemaps'; // @translate
+        $form->setOption('element_groups', $groups);
+
+        $form->add([
+            'name' => 'sitemaps_enable_global',
+            'type' => 'Radio',
+            'options' => [
+                'element_group' => 'sitemaps',
+                'label' => 'Enable global sitemap', // @translate
+                'value_options' => [
+                    '1' => 'Yes', // @translate
+                    '0' => 'No', // @translate
+                ],
+                'info' => 'Generates a sitemap index at the root of Omeka, e.g. https://myomekasite.com/sitemapindex.xml, that lists the sitemaps of the sites where they are enabled. The address https://myomekasite.com/sitemap.xml redirects to it.', // @translate
+            ],
+            'attributes' => [
+                'id' => 'sitemaps_enable_global',
+                'value' => (string) (int) $this->getServiceLocator()->get('Omeka\Settings')->get('sitemaps_enable_global', '1'),
+            ],
+        ]);
+    }
+
     /**
      * Adds a Checkbox element to the site settings form
      * This element is automatically handled by Omeka in the site_settings table

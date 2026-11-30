@@ -1,4 +1,4 @@
-<?php
+<?php declare(strict_types=1);
 
 namespace Sitemaps\Controller;
 
@@ -6,152 +6,76 @@ use Laminas\Mvc\Controller\AbstractActionController;
 use Laminas\View\Model\ViewModel;
 
 /**
- * Handles the install-root global sitemap routes:
- *   GET /sitemap.xml       → redirects to /sitemapindex.xml (when enabled)
- *   GET /sitemapindex.xml  → sitemap index listing one entry per enabled site
+ * Global sitemap at the root of Omeka, listing the sitemaps of the sites.
  *
- * Each entry points to that site's own sitemapindex.xml (if the site has
- * indexing enabled) or its sitemap.xml (if not). This is a nested
- * index-of-indexes pattern which Google tolerates in practice, though it is
- * technically outside the Sitemap Protocol spec.
- *
- * This controller has no site context — it must NOT call currentSite().
+ * A sitemap index cannot list other sitemap indexes, so the paginated sitemaps
+ * of the sites with an index are listed directly.
  */
 class GlobalSitemapsController extends AbstractActionController
 {
     /**
-     * GET /sitemap.xml
-     *
-     * When the global sitemap is enabled, redirect to /sitemapindex.xml.
-     * Otherwise return 404.
+     * Redirect /sitemap.xml to /sitemapindex.xml, like the sites with an index.
      */
-    public function globalSitemapAction()
+    public function sitemapAction()
     {
-        // [CHANGE] Read the global toggle from module-level settings, not site settings.
-        $settings = $this->settings();
-        $globalEnabled = (bool) $settings->get('sitemaps_enable_global', false);
-
-        if (!$globalEnabled) {
-            $this->response->setStatusCode(404);
-            return;
+        if (!$this->settings()->get('sitemaps_enable_global', '1')) {
+            return $this->notFoundAction();
         }
-
-        // [CHANGE] Redirect /sitemap.xml → /sitemapindex.xml, mirroring the
-        // per-site behaviour where sitemap.xml redirects to sitemapindex.xml
-        // when indexing is active.
-        // [CHANGE] Route name uses hyphens — Laminas treats slashes as a
-        // parent/child separator so 'sitemaps/global-sitemapindex' would cause
-        // a "Route with name sitemaps not found" RuntimeException.
-        return $this->redirect()->toRoute('sitemaps-global-sitemapindex');
+        return $this->redirect()->toRoute('sitemaps-global-index');
     }
 
-    /**
-     * GET /sitemapindex.xml
-     *
-     * Builds a sitemap index whose entries are the per-site sitemap roots for
-     * every site that has sitemaps_enablesitemap = true.
-     */
-    public function globalSitemapIndexAction()
+    public function indexAction()
     {
-        // [CHANGE] Read the global toggle from module-level settings.
-        $settings = $this->settings();
-        $globalEnabled = (bool) $settings->get('sitemaps_enable_global', false);
-
-        if (!$globalEnabled) {
-            $this->response->setStatusCode(404);
-            return;
+        if (!$this->settings()->get('sitemaps_enable_global', '1')) {
+            return $this->notFoundAction();
         }
 
-        // [CHANGE] Fetch all sites through the API — no site context available here.
-        $api = $this->api();
-        $sites = $api->search('sites', [])->getContent();
-
-        // [CHANGE] Retrieve site-level settings service so we can check each
-        // site's individual sitemaps_enablesitemap flag.
         $siteSettings = $this->siteSettings();
-
         $sitemaps = [];
-
-        foreach ($sites as $site) {
-            // [CHANGE] Switch the site settings context to this site before reading.
-            $siteSettings->setTargetId($site->id());
-
-            $hasSitemap = (bool) $siteSettings->get('sitemaps_enablesitemap', false);
-
-            // Only include sites that have explicitly enabled their sitemap.
-            if (!$hasSitemap) {
+        // The api returns only the sites visible by the visitor.
+        foreach ($this->api()->search('sites', ['sort_by' => 'id'])->getContent() as $site) {
+            if (!$siteSettings->get('sitemaps_enablesitemap', false, $site->id())) {
                 continue;
             }
-
-            $hasIndex = (bool) $siteSettings->get('sitemaps_enableindex', false);
-
-            // [CHANGE] Point to the site's sitemapindex.xml when it has indexing
-            // on, otherwise point directly to its sitemap.xml.
-            if ($hasIndex) {
-                $sitemapUrl = $site->siteUrl($site->slug(), true) . '/sitemapindex.xml';
+            if ($siteSettings->get('sitemaps_enableindex', false, $site->id())) {
+                $maxEntries = (int) $siteSettings->get('sitemaps_maxentries', 500, $site->id());
+                $sitemaps = array_merge($sitemaps, $this->sitemapsList($site, $maxEntries));
             } else {
-                $sitemapUrl = $site->siteUrl($site->slug(), true) . '/sitemap.xml';
+                $sitemaps[] = [
+                    'url' => $site->siteUrl(null, true) . '/sitemap.xml',
+                    'lastmod' => $this->lastModified($site->id()),
+                ];
             }
-
-            // [CHANGE] Use the site's most-recently-modified item/page as the
-            // lastmod date. We fall back to today if nothing is found.
-            $lastmod = $this->getLastModForSite($site->id());
-
-            $sitemaps[] = [
-                'url'     => $sitemapUrl,
-                'lastmod' => $lastmod,
-            ];
         }
 
-        /** @var ViewModel $view */
-        $view = new ViewModel();
-        // [CHANGE] Reuse the existing sitemap-index template — it only needs a
-        // $sitemaps array of ['url' => ..., 'lastmod' => ...] entries.
-        $view->setTemplate('site/sitemap-index');
-        $view->setVariable('sitemaps', $sitemaps);
-        $view->setTerminal(true);
-
+        $view = new ViewModel(['sitemaps' => $sitemaps]);
+        $view
+            ->setTemplate('site/sitemap-index')
+            ->setTerminal(true);
+        $this->getResponse()->getHeaders()->addHeaderLine('Content-Type', 'application/xml');
         return $view;
     }
 
     /**
-     * Returns the most recent modified date (Y-m-d) across items, item sets,
-     * and pages for the given site, falling back to today's date.
-     *
-     * @param int $siteId
-     * @return string  e.g. "2024-03-15"
+     * Get the last modification date of the items, item sets and pages of a
+     * site.
      */
-    private function getLastModForSite(int $siteId): string
+    protected function lastModified(int $siteId): string
     {
-        $api = $this->api();
-        $baseQuery = [
-            'site_id'    => $siteId,
-            'sort_by'    => 'modified',
-            'sort_order' => 'desc',
-            'limit'      => 1,
-        ];
-
         $latest = null;
-
-        // Check items, item_sets and site_pages — take whichever modified date
-        // is most recent across all three resource types.
-        foreach (['items', 'item_sets', 'site_pages'] as $resourceType) {
-            $content = $api->search($resourceType, $baseQuery)->getContent();
-            if (!empty($content)) {
-                $modified = $content[0]->modified();
-                if ($modified !== null) {
-                    $ts = $modified->getTimestamp();
-                    if ($latest === null || $ts > $latest) {
-                        $latest = $ts;
-                    }
-                }
+        $query = [
+            'site_id' => $siteId,
+            'sort_by' => 'modified',
+            'sort_order' => 'desc',
+            'limit' => 1,
+        ];
+        foreach (['items', 'item_sets', 'site_pages'] as $resourceName) {
+            $resources = $this->api()->search($resourceName, $query)->getContent();
+            $modified = $resources ? ($resources[0]->modified() ?? $resources[0]->created()) : null;
+            if ($modified && ($latest === null || $modified > $latest)) {
+                $latest = $modified;
             }
         }
-
-        if ($latest === null) {
-            return (new \DateTime())->format('Y-m-d');
-        }
-
-        return (new \DateTime('@' . $latest))->format('Y-m-d');
+        return ($latest ?? new \DateTime())->format('Y-m-d');
     }
 }
