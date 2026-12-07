@@ -1,11 +1,11 @@
-<?php
+<?php declare(strict_types=1);
 namespace Sitemaps;
 
-use Omeka\Module\AbstractModule;
-use Laminas\EventManager\SharedEventManagerInterface;
 use Laminas\EventManager\EventInterface;
-use Laminas\ServiceManager\ServiceLocatorInterface;
+use Laminas\EventManager\SharedEventManagerInterface;
 use Laminas\Mvc\MvcEvent;
+use Laminas\ServiceManager\ServiceLocatorInterface;
+use Omeka\Module\AbstractModule;
 use Omeka\Permissions\Acl;
 
 class Module extends AbstractModule
@@ -18,11 +18,11 @@ class Module extends AbstractModule
      *
      * @see \Omeka\Module\AbstractModule::getConfig()
      */
-    public function getConfig ()
+    public function getConfig()
     {
         return include __DIR__ . '/config/module.config.php';
     }
-    
+
     /**
      * Called on module application bootstrap, this adds the required ACL level
      * authorization for anybody to use the sitelogin controller
@@ -31,10 +31,10 @@ class Module extends AbstractModule
      *
      * @see \Omeka\Module\AbstractModule::onBootstrap()
      */
-    public function onBootstrap(MvcEvent $event)
+    public function onBootstrap(MvcEvent $event): void
     {
         parent::onBootstrap($event);
-        
+
         /** @var Acl $acl */
         $acl = $this->getServiceLocator()->get('Omeka\Acl');
         $acl->allow(
@@ -44,27 +44,27 @@ class Module extends AbstractModule
                 'Sitemaps\Controller\GlobalSitemapsController',
             ],
             null
-            );
+        );
     }
-    
+
     /**
      * Attach to Laminas and Omeka specific listeners
      */
     public function attachListeners(
         SharedEventManagerInterface $sharedEventManager
-        ) {
-            // Attach to main settings form to add the global sitemap setting.
-            $sharedEventManager->attach(
-                'Omeka\Form\SettingForm',
-                'form.add_elements',
-                [$this, 'addSitemapsSetting']
-            );
+    ): void {
+        // Attach to main settings form to add the global sitemap setting.
+        $sharedEventManager->attach(
+            'Omeka\Form\SettingForm',
+            'form.add_elements',
+            [$this, 'addSitemapsSetting']
+        );
 
-            $sharedEventManager->attach(
-                'Omeka\Form\SettingForm',
-                'form.add_input_filters',
-                [$this, 'addSitemapsSettingFilters']
-            );
+        $sharedEventManager->attach(
+            'Omeka\Form\SettingForm',
+            'form.add_input_filters',
+            [$this, 'addSitemapsSettingFilters']
+        );
 
         // The counts of the sitemaps are cached until a resource is saved.
         foreach ([
@@ -78,30 +78,30 @@ class Module extends AbstractModule
             }
         }
 
-            // Canonical url of the shared resources, like the global sitemap.
-            $sharedEventManager->attach(
-                '*',
-                'view.layout',
-                [$this, 'handleCanonical']
-            );
+        // Canonical url of the shared resources, like the global sitemap.
+        $sharedEventManager->attach(
+            '*',
+            'view.layout',
+            [$this, 'handleCanonical']
+        );
 
-            // Attach to site settings form to add the module settings
-            $sharedEventManager->attach(
-                'Omeka\Form\SiteSettingsForm',
-                'form.add_elements',
-                array(
-                    $this,
-                    'addSitemapsSiteSetting'
-                )
-                );
+        // Attach to site settings form to add the module settings
+        $sharedEventManager->attach(
+            'Omeka\Form\SiteSettingsForm',
+            'form.add_elements',
+            [
+                $this,
+                'addSitemapsSiteSetting',
+            ]
+        );
     }
-    
-    public function install(ServiceLocatorInterface $serviceLocator)
+
+    public function install(ServiceLocatorInterface $serviceLocator): void
     {
         $this->setGlobalSettings($serviceLocator);
     }
 
-    public function upgrade($oldVersion, $newVersion, ServiceLocatorInterface $serviceLocator)
+    public function upgrade($oldVersion, $newVersion, ServiceLocatorInterface $serviceLocator): void
     {
         if (version_compare((string) $oldVersion, '1.3', '<')) {
             $this->setGlobalSettings($serviceLocator);
@@ -139,7 +139,7 @@ class Module extends AbstractModule
         $settings->set('sitemaps_sites_order', $slug ? [$slug] : []);
     }
 
-    public function uninstall(ServiceLocatorInterface $serviceLocator)
+    public function uninstall(ServiceLocatorInterface $serviceLocator): void
     {
         $settings = $serviceLocator->get('Omeka\Settings');
         $settings->delete('sitemaps_enable_global');
@@ -151,14 +151,14 @@ class Module extends AbstractModule
         $api = $serviceLocator->get('Omeka\ApiManager');
         $sites = $api->search('sites', [])->getContent();
         $siteSettings = $serviceLocator->get('Omeka\Settings\Site');
-        
+
         foreach ($sites as $site) {
             $siteSettings->setTargetId($site->id());
             $siteSettings->delete('sitemaps_disable');
             $siteSettings->delete('sitemaps_max_entries');
         }
     }
-    
+
     /**
      * Add the setting of the global sitemap to the main settings form.
      */
@@ -323,37 +323,37 @@ class Module extends AbstractModule
      *
      * @param EventInterface $event
      */
-    public function addSitemapsSiteSetting(EventInterface $event)
+    public function addSitemapsSiteSetting(EventInterface $event): void
     {
         /** @var \Omeka\Form\UserForm $form */
         $form = $event->getTarget();
-        
+
         $siteSettings = $form->getSiteSettings();
         $options = $form->getOptions();
         $options['element_groups']['sitemaps'] = 'Sitemaps';
         $form->setOption('element_groups', $options['element_groups']);
-        
+
         $form->add([
             'name' => 'sitemaps_disable',
             'type' => 'Checkbox',
             'options' => [
                 'element_group' => 'sitemaps',
-                'label' => 'Disable dynamic sitemap for this site', // @translate
-                'info' => 'The sitemap is generated dynamically at the root of the site, e.g.: https://myomekasite.com/s/slug/sitemap.xml, and the site is listed in the global sitemap.', // @translate
+                'label' => 'Exclude this site from the sitemaps', // @translate
+                'info' => 'Remove the sitemap of the site (e.g. https://myomekasite.com/s/slug/sitemap.xml) and its urls from the global sitemap. The resources shared with other sites get their preferred url in the next site. Private sites are always excluded.', // @translate
             ],
             'attributes' => [
                 'id' => 'sitemaps_disable',
                 'value' => (bool) $siteSettings->get('sitemaps_disable', false),
             ],
         ]);
-        
+
         $form->add([
             'type' => 'Number',
             'name' => 'sitemaps_max_entries',
             'options' => [
                 'label' => 'Sitemap max entry count', // @translate
                 'info' => 'When the site has more pages, item sets and items, the sitemap is an index (https://myomekasite.com/s/slug/sitemapindex.xml) of paginated sitemaps with this number of entries.', // @translate
-                'element_group' => 'sitemaps'
+                'element_group' => 'sitemaps',
             ],
             'attributes' => [
                 'value' => $siteSettings->get('sitemaps_max_entries', 500),

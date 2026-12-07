@@ -1,9 +1,9 @@
-<?php
+<?php declare(strict_types=1);
 return [
     'view_manager' => [
         'template_path_stack' => [
-            OMEKA_PATH . '/modules/Sitemaps/view'
-        ]
+            OMEKA_PATH . '/modules/Sitemaps/view',
+        ],
     ],
     'translator' => [
             'translation_file_patterns' => [
@@ -19,7 +19,7 @@ return [
         'factories' => [
             'Sitemaps\Controller\GlobalSitemapsController' => Sitemaps\Service\Controller\GlobalSitemapsControllerFactory::class,
             'Sitemaps\Controller\Site\SitemapsController' => Sitemaps\Service\Controller\Site\SitemapsControllerFactory::class,
-        ]
+        ],
     ],
     'service_manager' => [
         'factories' => [
@@ -88,4 +88,3 @@ return [
         ],
     ],
 ];
-
