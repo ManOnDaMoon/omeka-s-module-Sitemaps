@@ -6,6 +6,7 @@ use Laminas\Mvc\Controller\AbstractActionController;
 use Laminas\View\Model\ViewModel;
 use Laminas\View\Renderer\PhpRenderer;
 use Laminas\Http\Headers;
+use Omeka\Api\Representation\SiteRepresentation;
 
 class SitemapsController extends AbstractActionController
 {
@@ -29,7 +30,7 @@ class SitemapsController extends AbstractActionController
             return;
         }
 
-        $hasIndex = $siteSettings->get('sitemaps_enableindex', null);
+        $hasIndex = $this->hasIndex($site, (int) $siteSettings->get('sitemaps_maxentries', 500));
         if (!$hasIndex) {
             // Redirect to sitemap action
             return $this->redirect()->toRoute('site/sitemap', ['site-slug' => $site->slug()]);
@@ -64,7 +65,7 @@ class SitemapsController extends AbstractActionController
             return;
         }
 
-        $hasIndex = $siteSettings->get('sitemaps_enableindex', null);
+        $hasIndex = $this->hasIndex($site, (int) $siteSettings->get('sitemaps_maxentries', 500));
 
         if ($hasIndex && !$sitemapPage) {
             // Requesting sitemap.xml in a context of indexed sitemap without page parameter - Redirect to sitemapindex.xml
@@ -207,5 +208,17 @@ class SitemapsController extends AbstractActionController
                 return;
             }
         }
+    }
+
+    /**
+     * Check if the site has more entries than a single sitemap may contain.
+     */
+    protected function hasIndex(SiteRepresentation $site, int $maxEntries): bool
+    {
+        $total = 0;
+        foreach (['site_pages', 'item_sets', 'items'] as $resourceName) {
+            $total += $this->api()->search($resourceName, ['site_id' => $site->id(), 'limit' => 0])->getTotalResults();
+        }
+        return $total > max(1, $maxEntries);
     }
 }

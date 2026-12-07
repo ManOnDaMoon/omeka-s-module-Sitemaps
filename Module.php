@@ -108,6 +108,8 @@ class Module extends AbstractModule
         foreach ($services->get('Omeka\Connection')->executeQuery('SELECT id FROM site')->fetchFirstColumn() as $siteId) {
             $siteSettings->delete('sitemaps_enablesitemap', (int) $siteId);
             $siteSettings->delete('sitemaps_disable', (int) $siteId);
+            // The index is automatic, according to the number of entries.
+            $siteSettings->delete('sitemaps_enableindex', (int) $siteId);
         }
 
         $settings = $services->get('Omeka\Settings');
@@ -135,7 +137,6 @@ class Module extends AbstractModule
         foreach ($sites as $site) {
             $siteSettings->setTargetId($site->id());
             $siteSettings->delete('sitemaps_disable');
-            $siteSettings->delete('sitemaps_enableindex');
             $siteSettings->delete('sitemaps_maxentries');
         }
     }
@@ -323,30 +324,12 @@ class Module extends AbstractModule
             ],
         ]);
         
-        $form->add(
-            array(
-            'name' => 'sitemaps_enableindex',
-            'type' => 'Checkbox',
-            'options' => [
-                'element_group' => 'sitemaps',
-                'label' => 'Enable sitemap index', // @translate
-                'info' => 'Use this setting if you have a large number of items and pages (i.e. more than 500). A https://myomekasite.com/s/slug/sitemapindex.xml file will be generated with a list of paginated sitemaps.', // @translate
-            ],
-            'attributes' => [
-                'value' => (bool) $siteSettings->get(
-                    'sitemaps_enableindex',
-                    false
-                    )
-            ]
-        )
-        );
-
         $form->add([
             'type' => 'Number',
             'name' => 'sitemaps_maxentries',
             'options' => [
                 'label' => 'Sitemap max entry count', // @translate
-                'info' => 'Use this setting to control how many entry lines will contain a single sitemap file when using indexing', // @translate
+                'info' => 'When the site has more pages, item sets and items, the sitemap is an index (https://myomekasite.com/s/slug/sitemapindex.xml) of paginated sitemaps with this number of entries.', // @translate
                 'element_group' => 'sitemaps'
             ],
             'attributes' => [
