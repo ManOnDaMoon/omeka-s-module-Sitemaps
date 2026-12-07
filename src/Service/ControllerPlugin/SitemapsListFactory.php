@@ -2,8 +2,8 @@
 
 namespace Sitemaps\Service\ControllerPlugin;
 
-use Interop\Container\ContainerInterface;
 use Laminas\ServiceManager\Factory\FactoryInterface;
+use Psr\Container\ContainerInterface;
 use Sitemaps\Mvc\Controller\Plugin\SitemapsList;
 
 class SitemapsListFactory implements FactoryInterface

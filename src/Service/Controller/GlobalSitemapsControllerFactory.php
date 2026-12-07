@@ -2,8 +2,8 @@
 
 namespace Sitemaps\Service\Controller;
 
-use Interop\Container\ContainerInterface;
 use Laminas\ServiceManager\Factory\FactoryInterface;
+use Psr\Container\ContainerInterface;
 use Sitemaps\Controller\GlobalSitemapsController;
 
 class GlobalSitemapsControllerFactory implements FactoryInterface

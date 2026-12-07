@@ -3,7 +3,7 @@ namespace Sitemaps\Service\Controller\Site;
 
 use Sitemaps\Controller\Site\SitemapsController;
 use Laminas\ServiceManager\Factory\FactoryInterface;
-use Interop\Container\ContainerInterface;
+use Psr\Container\ContainerInterface;
 
 class SitemapsControllerFactory implements FactoryInterface
 {

@@ -2,8 +2,8 @@
 
 namespace Sitemaps\Service\Stdlib;
 
-use Interop\Container\ContainerInterface;
 use Laminas\ServiceManager\Factory\FactoryInterface;
+use Psr\Container\ContainerInterface;
 use Sitemaps\Stdlib\GlobalSitemap;
 
 class GlobalSitemapFactory implements FactoryInterface
