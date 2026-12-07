@@ -1,22 +1,15 @@
-<?php
+<?php declare(strict_types=1);
+
 namespace Sitemaps\Service\Controller\Site;
 
-use Sitemaps\Controller\Site\SitemapsController;
 use Laminas\ServiceManager\Factory\FactoryInterface;
-use Interop\Container\ContainerInterface;
+use Psr\Container\ContainerInterface;
+use Sitemaps\Controller\Site\SitemapsController;
 
 class SitemapsControllerFactory implements FactoryInterface
 {
-    /**
-     * Instantiate sitemaps controller class with access to view renderer
-     * Service
-     *
-     * {@inheritDoc}
-     *
-     * @see \Laminas\ServiceManager\Factory\FactoryInterface::__invoke()
-     */
-    public function __invoke(ContainerInterface $container, $requestedName, array $options = null)
+    public function __invoke(ContainerInterface $services, $requestedName, ?array $options = null)
     {
-        return new SitemapsController($container->get('ViewRenderer'));
+        return new SitemapsController($services->get('Sitemaps\GlobalSitemap'));
     }
 }

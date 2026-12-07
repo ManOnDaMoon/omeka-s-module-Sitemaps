@@ -1,9 +1,9 @@
-<?php
+<?php declare(strict_types=1);
 return [
     'view_manager' => [
         'template_path_stack' => [
-            OMEKA_PATH . '/modules/Sitemaps/view'
-        ]
+            OMEKA_PATH . '/modules/Sitemaps/view',
+        ],
     ],
     'translator' => [
             'translation_file_patterns' => [
@@ -17,11 +17,41 @@ return [
     ],
     'controllers' => [
         'factories' => [
+            'Sitemaps\Controller\GlobalSitemapsController' => Sitemaps\Service\Controller\GlobalSitemapsControllerFactory::class,
             'Sitemaps\Controller\Site\SitemapsController' => Sitemaps\Service\Controller\Site\SitemapsControllerFactory::class,
-        ]
+        ],
+    ],
+    'service_manager' => [
+        'factories' => [
+            'Sitemaps\GlobalSitemap' => Sitemaps\Service\Stdlib\GlobalSitemapFactory::class,
+        ],
     ],
     'router' => [
         'routes' => [
+            // Global sitemap at the root of Omeka, enabled in the main settings.
+            'sitemaps-global' => [
+                'type' => 'Segment',
+                'options' => [
+                    'route' => '/sitemap[-:sitemap-page].xml',
+                    'constraints' => [
+                        'sitemap-page' => '[1-9][0-9]*',
+                    ],
+                    'defaults' => [
+                        'controller' => 'Sitemaps\Controller\GlobalSitemapsController',
+                        'action' => 'sitemap',
+                    ],
+                ],
+            ],
+            'sitemaps-global-index' => [
+                'type' => 'Literal',
+                'options' => [
+                    'route' => '/sitemapindex.xml',
+                    'defaults' => [
+                        'controller' => 'Sitemaps\Controller\GlobalSitemapsController',
+                        'action' => 'index',
+                    ],
+                ],
+            ],
             'site' => [
                 'child_routes' => [
                     'sitemap' => [
@@ -58,4 +88,3 @@ return [
         ],
     ],
 ];
-

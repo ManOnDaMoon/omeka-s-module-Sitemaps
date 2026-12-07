@@ -1,0 +1,95 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) YEAR THE PACKAGE'S COPYRIGHT HOLDER
+# This file is distributed under the same license as the PACKAGE package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, YEAR.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+#: Module.php:171
+msgid "Sitemaps"
+msgstr ""
+
+#: Module.php:179
+msgid "Enable global sitemap"
+msgstr ""
+
+#: Module.php:184
+msgid ""
+"Generates a sitemap index at the root of Omeka, e.g. https://myomekasite.com/"
+"sitemapindex.xml, with the urls of the public sites where the sitemap is "
+"enabled. The address https://myomekasite.com/sitemap.xml redirects to it."
+msgstr ""
+
+#: Module.php:197
+msgid "Resources shared by several sites"
+msgstr ""
+
+#: Module.php:198
+msgid ""
+"The preferred url is the one of the first site that contains the resource. "
+"It is used as canonical url too. The sites grouped as translations by the "
+"module Internationalisation are linked with hreflang in all cases."
+msgstr ""
+
+#: Module.php:200
+msgid "Preferred url only (recommended by Google)"
+msgstr ""
+
+#: Module.php:201
+msgid ""
+"Preferred url, with the other ones as alternate links (ignored by Google)"
+msgstr ""
+
+#: Module.php:202
+msgid "All urls, without canonical url"
+msgstr ""
+
+#: Module.php:217
+msgid "Order of the sites for the preferred url"
+msgstr ""
+
+#: Module.php:218
+msgid ""
+"List of site slugs, separated by a space or a new line. The sites that are "
+"not listed follow, the default site first, then by id. For example, set the "
+"sub-sites first so the resources have their preferred url in their specific "
+"site, not in the main site that groups them all."
+msgstr ""
+
+#: Module.php:232
+msgid "Resources by file of the global sitemap"
+msgstr ""
+
+#: Module.php:233
+msgid ""
+"All the urls are listed, in paginated files. A resource of sites grouped as "
+"translations has one url by language."
+msgstr ""
+
+#: Module.php:341
+msgid "Exclude this site from the sitemaps"
+msgstr ""
+
+#: Module.php:342
+msgid ""
+"Remove the sitemap of the site (e.g. https://myomekasite.com/s/slug/"
+"sitemap.xml) and its urls from the global sitemap. The resources shared with "
+"other sites get their preferred url in the next site. Private sites are "
+"always excluded."
+msgstr ""
+
+#: Module.php:354
+msgid "Sitemap max entry count"
+msgstr ""
+
+#: Module.php:355
+msgid ""
+"When the site has more pages, item sets and items, the sitemap is an index "
+"(https://myomekasite.com/s/slug/sitemapindex.xml) of paginated sitemaps with "
+"this number of entries."
+msgstr ""
