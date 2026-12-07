@@ -64,9 +64,23 @@ class GlobalSitemap
             : self::MODE_FIRST;
     }
 
+    /**
+     * Get the number of resources by file, so a file has 50000 urls at most.
+     *
+     * A resource has one url by site of its group of translations, or one url
+     * by site when all the urls are listed.
+     */
     public function maxEntries(): int
     {
-        return min(50000, max(1, (int) $this->settings->get('sitemaps_max_entries_global', 1000)));
+        $urlsByResource = 1;
+        $sites = $this->sites();
+        if ($this->mode() === self::MODE_ALL) {
+            $urlsByResource = count($sites);
+        } elseif ($sites) {
+            $urlsByResource = max(array_count_values(array_column($sites, 'group')));
+        }
+        $max = intdiv(50000, max(1, $urlsByResource));
+        return min($max, max(1, (int) $this->settings->get('sitemaps_max_entries_global', 1000)));
     }
 
     /**
