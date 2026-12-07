@@ -1,12 +1,22 @@
-<?php echo '<?xml version="1.0" encoding="UTF-8"?>' ?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
-  xmlns:xhtml="http://www.w3.org/1999/xhtml">
+<?php
+/**
+ * @var \Laminas\View\Renderer\PhpRenderer $this
+ * @var \Omeka\Api\Representation\SiteRepresentation $site
+ * @var \Omeka\Api\Representation\AbstractEntityRepresentation[] $entries
+ */
 
-<?php foreach ($entries as $entry): ?>
+$escape = fn ($string) => htmlspecialchars((string) $string, ENT_XML1 | ENT_QUOTES, 'UTF-8');
+?>
+<?= '<?xml version="1.0" encoding="UTF-8"?>' . "\n" ?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<?php foreach ($entries as $entry):
+    // The date of modification may be missing for data imported directly.
+    $date = $entry->modified() ?? $entry->created(); ?>
     <url>
-    	<loc><?php echo $entry->siteUrl($site->slug(), true); ?></loc>
-    	<lastmod><?php echo $entry->modified()->format('Y-m-d');?></lastmod>
+        <loc><?= $escape($entry->siteUrl($site->slug(), true)) ?></loc>
+<?php if ($date): ?>
+        <lastmod><?= $date->format('Y-m-d') ?></lastmod>
+<?php endif; ?>
     </url>
-<?php endforeach;?>
-
+<?php endforeach; ?>
 </urlset>
