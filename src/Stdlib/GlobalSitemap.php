@@ -25,6 +25,13 @@ class GlobalSitemap
     const SECTIONS = ['site_pages', 'item_sets', 'items'];
 
     /**
+     * Lifetime of the counts and dates kept in the cache, in seconds.
+     *
+     * The cache is cleared too when a resource or a page is saved.
+     */
+    const CACHE_LIFETIME = 3600;
+
+    /**
      * @var \Doctrine\DBAL\Connection
      */
     protected $connection;
@@ -141,12 +148,7 @@ class GlobalSitemap
      */
     public function count(string $section, ?int $siteId = null): int
     {
-        $sites = $this->sitesFor($siteId);
-        if (!$sites) {
-            return 0;
-        }
-        [$sql, $params, $types] = $this->sectionQuery($section, 'COUNT(*)', $sites, $siteId);
-        return (int) $this->connection->executeQuery($sql, $params, $types)->fetchOne();
+        return $this->stats($section, $siteId)['count'];
     }
 
     /**
@@ -154,14 +156,81 @@ class GlobalSitemap
      */
     public function lastModified(string $section, ?int $siteId = null): ?string
     {
-        $sites = $this->sitesFor($siteId);
-        if (!$sites) {
-            return null;
+        $modified = $this->stats($section, $siteId)['modified'];
+        return $modified ? substr($modified, 0, 10) : null;
+    }
+
+    /**
+     * Get the time of the last change of sections, for the http cache.
+     *
+     * A change of the settings changes the urls without changing the
+     * resources, so the time of the change of the settings is included.
+     */
+    public function lastChange(array $sections, ?int $siteId = null): int
+    {
+        $times = [$this->cache()['settings_time']];
+        foreach ($sections as $section) {
+            $modified = $this->stats($section, $siteId)['modified'];
+            $times[] = $modified ? (int) strtotime($modified) : 0;
         }
-        $column = $section === 'site_pages' ? 'r' : 'res';
-        [$sql, $params, $types] = $this->sectionQuery($section, "MAX(COALESCE($column.modified, $column.created))", $sites, $siteId);
-        $date = $this->connection->executeQuery($sql, $params, $types)->fetchOne();
-        return $date ? substr($date, 0, 10) : null;
+        return max($times);
+    }
+
+    public function clearCache(): void
+    {
+        $this->settings->delete('sitemaps_cache');
+    }
+
+    /**
+     * Get the count and the last modification date of a section, from cache.
+     *
+     * The counts are slow on a big base and each sitemap needs them.
+     */
+    protected function stats(string $section, ?int $siteId): array
+    {
+        $cache = $this->cache();
+        $key = $section . ':' . (int) $siteId;
+        if (isset($cache['stats'][$key])) {
+            return $cache['stats'][$key];
+        }
+
+        $stats = ['count' => 0, 'modified' => null];
+        $sites = $this->sitesFor($siteId);
+        if ($sites) {
+            $column = $section === 'site_pages' ? 'r' : 'res';
+            [$sql, $params, $types] = $this->sectionQuery($section, "COUNT(*), MAX(COALESCE($column.modified, $column.created))", $sites, $siteId);
+            [$count, $modified] = $this->connection->executeQuery($sql, $params, $types)->fetchNumeric();
+            $stats = ['count' => (int) $count, 'modified' => $modified ?: null];
+        }
+
+        $cache['stats'][$key] = $stats;
+        $this->settings->set('sitemaps_cache', $cache);
+        return $stats;
+    }
+
+    /**
+     * Get the cache, renewed when it is outdated or when the settings change.
+     */
+    protected function cache(): array
+    {
+        $signature = md5(json_encode([$this->mode(), $this->sites()]));
+        $cache = $this->settings->get('sitemaps_cache');
+        if (!is_array($cache)
+            || ($cache['created'] ?? 0) < time() - self::CACHE_LIFETIME
+            || ($cache['signature'] ?? null) !== $signature
+        ) {
+            $cache = [
+                'created' => time(),
+                'signature' => $signature,
+                // The time of the change of the settings is kept on renewal.
+                'settings_time' => is_array($cache) && ($cache['signature'] ?? null) === $signature
+                    ? (int) ($cache['settings_time'] ?? time())
+                    : time(),
+                'stats' => [],
+            ];
+            $this->settings->set('sitemaps_cache', $cache);
+        }
+        return $cache;
     }
 
     /**

@@ -66,6 +66,18 @@ class Module extends AbstractModule
                 [$this, 'addSitemapsSettingFilters']
             );
 
+        // The counts of the sitemaps are cached until a resource is saved.
+        foreach ([
+            \Omeka\Api\Adapter\ItemAdapter::class,
+            \Omeka\Api\Adapter\ItemSetAdapter::class,
+            \Omeka\Api\Adapter\SitePageAdapter::class,
+            \Omeka\Api\Adapter\SiteAdapter::class,
+        ] as $adapter) {
+            foreach (['api.create.post', 'api.update.post', 'api.delete.post', 'api.batch_update.post'] as $eventName) {
+                $sharedEventManager->attach($adapter, $eventName, [$this, 'clearSitemapsCache']);
+            }
+        }
+
             // Canonical url of the shared resources, like the global sitemap.
             $sharedEventManager->attach(
                 '*',
@@ -134,6 +146,7 @@ class Module extends AbstractModule
         $settings->delete('sitemaps_duplicates');
         $settings->delete('sitemaps_sites_order');
         $settings->delete('sitemaps_max_entries_global');
+        $settings->delete('sitemaps_cache');
 
         $api = $serviceLocator->get('Omeka\ApiManager');
         $sites = $api->search('sites', [])->getContent();
@@ -250,6 +263,11 @@ class Module extends AbstractModule
                 'name' => 'sitemaps_max_entries_global',
                 'required' => false,
             ]);
+    }
+
+    public function clearSitemapsCache(): void
+    {
+        $this->getServiceLocator()->get('Sitemaps\GlobalSitemap')->clearCache();
     }
 
     /**

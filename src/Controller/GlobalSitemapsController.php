@@ -14,6 +14,8 @@ use Sitemaps\Stdlib\GlobalSitemap;
  */
 class GlobalSitemapsController extends AbstractActionController
 {
+    use TraitXmlResponse;
+
     /**
      * @var \Sitemaps\Stdlib\GlobalSitemap
      */
@@ -42,7 +44,7 @@ class GlobalSitemapsController extends AbstractActionController
             }
         }
 
-        return $this->xml(new ViewModel(['sitemaps' => $sitemaps]), 'site/sitemap-index');
+        return $this->xml(fn () => new ViewModel(['sitemaps' => $sitemaps]), 'site/sitemap-index', $this->globalSitemap->lastChange(GlobalSitemap::SECTIONS));
     }
 
     public function sitemapAction()
@@ -59,8 +61,11 @@ class GlobalSitemapsController extends AbstractActionController
         $maxEntries = $this->globalSitemap->maxEntries();
         foreach ($this->parts() as $section => $count) {
             if ($number <= $count) {
-                $entries = $this->globalSitemap->entries($section, ($number - 1) * $maxEntries, $maxEntries);
-                return $this->xml(new ViewModel(['entries' => $entries]), 'sitemaps/global-sitemap');
+                return $this->xml(
+                    fn () => new ViewModel(['entries' => $this->globalSitemap->entries($section, ($number - 1) * $maxEntries, $maxEntries)]),
+                    'sitemaps/global-sitemap',
+                    $this->globalSitemap->lastChange([$section])
+                );
             }
             $number -= $count;
         }
@@ -78,13 +83,5 @@ class GlobalSitemapsController extends AbstractActionController
             $parts[$section] = (int) ceil($this->globalSitemap->count($section) / $maxEntries);
         }
         return $parts;
-    }
-
-    protected function xml(ViewModel $view, string $template): ViewModel
-    {
-        $this->getResponse()->getHeaders()->addHeaderLine('Content-Type', 'application/xml');
-        return $view
-            ->setTemplate($template)
-            ->setTerminal(true);
     }
 }

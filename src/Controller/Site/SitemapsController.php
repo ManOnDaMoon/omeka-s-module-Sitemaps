@@ -5,6 +5,7 @@ namespace Sitemaps\Controller\Site;
 use Laminas\Mvc\Controller\AbstractActionController;
 use Laminas\View\Model\ViewModel;
 use Omeka\Api\Representation\SiteRepresentation;
+use Sitemaps\Controller\TraitXmlResponse;
 use Sitemaps\Stdlib\GlobalSitemap;
 
 /**
@@ -15,6 +16,8 @@ use Sitemaps\Stdlib\GlobalSitemap;
  */
 class SitemapsController extends AbstractActionController
 {
+    use TraitXmlResponse;
+
     /**
      * @var \Sitemaps\Stdlib\GlobalSitemap
      */
@@ -49,7 +52,7 @@ class SitemapsController extends AbstractActionController
             }
         }
 
-        return $this->xml(new ViewModel(['sitemaps' => $sitemaps]), 'site/sitemap-index');
+        return $this->xml(fn () => new ViewModel(['sitemaps' => $sitemaps]), 'site/sitemap-index', $this->globalSitemap->lastChange(GlobalSitemap::SECTIONS, $site->id()));
     }
 
     public function sitemapAction()
@@ -71,17 +74,22 @@ class SitemapsController extends AbstractActionController
             if ($number) {
                 return $this->notFoundAction();
             }
-            $entries = [];
-            foreach (GlobalSitemap::SECTIONS as $section) {
-                $entries = array_merge($entries, $this->globalSitemap->entries($section, 0, $maxEntries, $site->id()));
-            }
-            return $this->xml(new ViewModel(['entries' => $entries]), 'sitemaps/global-sitemap');
+            return $this->xml(function () use ($maxEntries, $site) {
+                $entries = [];
+                foreach (GlobalSitemap::SECTIONS as $section) {
+                    $entries = array_merge($entries, $this->globalSitemap->entries($section, 0, $maxEntries, $site->id()));
+                }
+                return new ViewModel(['entries' => $entries]);
+            }, 'sitemaps/global-sitemap', $this->globalSitemap->lastChange(GlobalSitemap::SECTIONS, $site->id()));
         }
 
         foreach ($parts as $section => $count) {
             if ($number <= $count) {
-                $entries = $this->globalSitemap->entries($section, ($number - 1) * $maxEntries, $maxEntries, $site->id());
-                return $this->xml(new ViewModel(['entries' => $entries]), 'sitemaps/global-sitemap');
+                return $this->xml(
+                    fn () => new ViewModel(['entries' => $this->globalSitemap->entries($section, ($number - 1) * $maxEntries, $maxEntries, $site->id())]),
+                    'sitemaps/global-sitemap',
+                    $this->globalSitemap->lastChange([$section], $site->id())
+                );
             }
             $number -= $count;
         }
@@ -107,13 +115,5 @@ class SitemapsController extends AbstractActionController
             return ['all' => 1];
         }
         return array_map(fn ($count) => (int) ceil($count / $maxEntries), $counts);
-    }
-
-    protected function xml(ViewModel $view, string $template): ViewModel
-    {
-        $this->getResponse()->getHeaders()->addHeaderLine('Content-Type', 'application/xml');
-        return $view
-            ->setTemplate($template)
-            ->setTerminal(true);
     }
 }
