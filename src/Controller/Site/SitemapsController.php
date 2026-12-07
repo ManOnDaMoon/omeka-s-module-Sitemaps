@@ -30,13 +30,13 @@ class SitemapsController extends AbstractActionController
             return;
         }
 
-        $hasIndex = $this->hasIndex($site, (int) $siteSettings->get('sitemaps_maxentries', 500));
+        $hasIndex = $this->hasIndex($site, (int) $siteSettings->get('sitemaps_max_entries', 500));
         if (!$hasIndex) {
             // Redirect to sitemap action
             return $this->redirect()->toRoute('site/sitemap', ['site-slug' => $site->slug()]);
         }
 
-        $sitemaps = $this->sitemapsList($site, (int) $siteSettings->get('sitemaps_maxentries', 500));
+        $sitemaps = $this->sitemapsList($site, (int) $siteSettings->get('sitemaps_max_entries', 500));
 
         /** @var \Laminas\View\Model\ViewModel $view */
         $view = new ViewModel();
@@ -65,7 +65,7 @@ class SitemapsController extends AbstractActionController
             return;
         }
 
-        $hasIndex = $this->hasIndex($site, (int) $siteSettings->get('sitemaps_maxentries', 500));
+        $hasIndex = $this->hasIndex($site, (int) $siteSettings->get('sitemaps_max_entries', 500));
 
         if ($hasIndex && !$sitemapPage) {
             // Requesting sitemap.xml in a context of indexed sitemap without page parameter - Redirect to sitemapindex.xml
@@ -109,7 +109,7 @@ class SitemapsController extends AbstractActionController
             return $view; 
             
         } else {
-            $maxEntries = (int) $siteSettings->get('sitemaps_maxentries', 500);
+            $maxEntries = (int) $siteSettings->get('sitemaps_max_entries', 500);
 
             // Fetch pages count and last mod date
             $query = [

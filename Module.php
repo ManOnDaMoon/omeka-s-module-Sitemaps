@@ -110,6 +110,11 @@ class Module extends AbstractModule
             $siteSettings->delete('sitemaps_disable', (int) $siteId);
             // The index is automatic, according to the number of entries.
             $siteSettings->delete('sitemaps_enableindex', (int) $siteId);
+            $maxEntries = $siteSettings->get('sitemaps_maxentries', null, (int) $siteId);
+            if ($maxEntries !== null) {
+                $siteSettings->set('sitemaps_max_entries', (int) $maxEntries, (int) $siteId);
+                $siteSettings->delete('sitemaps_maxentries', (int) $siteId);
+            }
         }
 
         $settings = $services->get('Omeka\Settings');
@@ -128,7 +133,7 @@ class Module extends AbstractModule
         $settings->delete('sitemaps_enable_global');
         $settings->delete('sitemaps_duplicates');
         $settings->delete('sitemaps_sites_order');
-        $settings->delete('sitemaps_global_maxentries');
+        $settings->delete('sitemaps_max_entries_global');
 
         $api = $serviceLocator->get('Omeka\ApiManager');
         $sites = $api->search('sites', [])->getContent();
@@ -137,7 +142,7 @@ class Module extends AbstractModule
         foreach ($sites as $site) {
             $siteSettings->setTargetId($site->id());
             $siteSettings->delete('sitemaps_disable');
-            $siteSettings->delete('sitemaps_maxentries');
+            $siteSettings->delete('sitemaps_max_entries');
         }
     }
     
@@ -207,7 +212,7 @@ class Module extends AbstractModule
         ]);
 
         $form->add([
-            'name' => 'sitemaps_global_maxentries',
+            'name' => 'sitemaps_max_entries_global',
             'type' => 'Number',
             'options' => [
                 'element_group' => 'sitemaps',
@@ -215,8 +220,8 @@ class Module extends AbstractModule
                 'info' => 'All the urls are listed, in paginated files. A resource of sites grouped as translations has one url by language.', // @translate
             ],
             'attributes' => [
-                'id' => 'sitemaps_global_maxentries',
-                'value' => (int) $settings->get('sitemaps_global_maxentries', 1000),
+                'id' => 'sitemaps_max_entries_global',
+                'value' => (int) $settings->get('sitemaps_max_entries_global', 1000),
                 'min' => 1,
                 'max' => 50000,
             ],
@@ -242,7 +247,7 @@ class Module extends AbstractModule
                 ],
             ])
             ->add([
-                'name' => 'sitemaps_global_maxentries',
+                'name' => 'sitemaps_max_entries_global',
                 'required' => false,
             ]);
     }
@@ -326,14 +331,14 @@ class Module extends AbstractModule
         
         $form->add([
             'type' => 'Number',
-            'name' => 'sitemaps_maxentries',
+            'name' => 'sitemaps_max_entries',
             'options' => [
                 'label' => 'Sitemap max entry count', // @translate
                 'info' => 'When the site has more pages, item sets and items, the sitemap is an index (https://myomekasite.com/s/slug/sitemapindex.xml) of paginated sitemaps with this number of entries.', // @translate
                 'element_group' => 'sitemaps'
             ],
             'attributes' => [
-                'value' => $siteSettings->get('sitemaps_maxentries', 500),
+                'value' => $siteSettings->get('sitemaps_max_entries', 500),
                 'min' => 1,
                 'max' => 50000,
             ],

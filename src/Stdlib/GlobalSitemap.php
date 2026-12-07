@@ -66,7 +66,7 @@ class GlobalSitemap
 
     public function maxEntries(): int
     {
-        return min(50000, max(1, (int) $this->settings->get('sitemaps_global_maxentries', 1000)));
+        return min(50000, max(1, (int) $this->settings->get('sitemaps_max_entries_global', 1000)));
     }
 
     /**
