@@ -1,0 +1,47 @@
+{
+    "name": "manondamoon/omeka-s-module-sitemaps",
+    "type": "omeka-s-module",
+    "description": "Module for Omeka S: Generate dynamic sitemaps for root and sites for SEO.",
+    "keywords": [
+        "Omeka S",
+        "Omeka S module",
+        "sitemap",
+        "SEO"
+    ],
+    "license": "GPL-3.0-or-later",
+    "homepage": "https://github.com/ManOnDaMoon/omeka-s-module-Sitemaps",
+    "authors": [
+        {
+            "name": "ManOnDaMoon",
+            "email": "manondamoon@gmail.com"
+        },
+        {
+            "name": "Channing Norton"
+        },
+        {
+            "name": "Daniel Berthereau",
+            "email": "Daniel.packagist@Berthereau.net"
+        }
+    ],
+    "support": {
+        "issues": "https://github.com/ManOnDaMoon/omeka-s-module-Sitemaps/issues",
+        "forum": "https://forum.omeka.org/"
+    },
+    "_require (not set until Omeka S merges PR #2432)": {
+        "omeka/omeka-s": "^4.0",
+        "daniel-km/omeka-s-module-common": "*"
+    },
+    "autoload": {
+        "psr-4": {
+            "Sitemaps\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "SitemapsTest\\": "tests/SitemapsTest/"
+        }
+    },
+    "extra": {
+        "installer-name": "Sitemaps"
+    }
+}
