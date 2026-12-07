@@ -10,7 +10,8 @@ class GlobalSitemapsControllerTest extends AbstractHttpControllerTestCase
         'sitemaps_enable_global',
         'sitemaps_duplicates',
         'sitemaps_sites_order',
-        'sitemaps_global_maxentries',
+        'sitemaps_max_entries_global',
+        'sitemaps_cache',
         'internationalisation_site_groups',
     ];
 
@@ -62,10 +63,16 @@ class GlobalSitemapsControllerTest extends AbstractHttpControllerTestCase
         $services = $this->getApplication()->getServiceManager();
         $settings = $this->settings();
         $this->createSite('sitemaps-main', true, true);
+        $offId = $this->createSite('sitemaps-off', true, false);
+        $services->get('Omeka\Settings\Site')->set('sitemaps_maxentries', '200', $offId);
         $settings->set('sitemaps_enable_global', '0');
         $settings->set('sitemaps_duplicates', 'all');
         (new \Sitemaps\Module())->upgrade('1.2', '1.3', $services);
         $this->assertSame('1', $settings->get('sitemaps_enable_global'));
+        $siteSettings = $services->get('Omeka\Settings\Site');
+        $this->assertNull($siteSettings->get('sitemaps_disable', null, $offId));
+        $this->assertSame(200, $siteSettings->get('sitemaps_max_entries', null, $offId));
+        $this->assertNull($siteSettings->get('sitemaps_maxentries', null, $offId));
         $this->assertSame('first', $settings->get('sitemaps_duplicates'));
         $this->assertSame(['sitemaps-main'], $settings->get('sitemaps_sites_order'));
 
@@ -73,6 +80,154 @@ class GlobalSitemapsControllerTest extends AbstractHttpControllerTestCase
         $settings->set('sitemaps_enable_global', '0');
         (new \Sitemaps\Module())->upgrade('1.3', '1.4', $services);
         $this->assertSame('0', $settings->get('sitemaps_enable_global'));
+    }
+
+    public function testSiteSitemapEnabledByDefault(): void
+    {
+        $site = $this->api()->create('sites', [
+            'o:slug' => 'sitemaps-new',
+            'o:title' => 'sitemaps-new',
+            'o:theme' => 'default',
+            'o:is_public' => true,
+        ])->getContent();
+        $this->siteIds[] = $site->id();
+
+        // Without setting, the sitemap of the site is enabled.
+        $this->dispatchUnauthenticated('/s/sitemaps-new/sitemap.xml');
+        $this->assertResponseStatusCode(200);
+        $this->assertArrayHasKey('/s/sitemaps-new/page/welcome', $this->allUrls());
+    }
+
+    public function testSiteIndexIsAutomatic(): void
+    {
+        $siteId = $this->createSite('sitemaps-auto');
+        $siteSettings = $this->getApplication()->getServiceManager()->get('Omeka\Settings\Site');
+
+        // A small site has a single sitemap.
+        $this->dispatchUnauthenticated('/s/sitemaps-auto/sitemapindex.xml');
+        $this->assertResponseStatusCode(302);
+        $this->assertRedirectRegex('~/s/sitemaps-auto/sitemap\.xml$~');
+        $this->dispatchUnauthenticated('/s/sitemaps-auto/sitemap.xml');
+        $this->assertResponseStatusCode(200);
+        $this->dispatchUnauthenticated('/s/sitemaps-auto/sitemap-1.xml');
+        $this->assertResponseStatusCode(404);
+
+        // A site with more entries than a sitemap has an index.
+        $this->loginAsAdmin();
+        $siteSettings->set('sitemaps_max_entries', 2, $siteId);
+        $this->createItems(3, [$siteId]);
+        $this->dispatchUnauthenticated('/s/sitemaps-auto/sitemap.xml');
+        $this->assertResponseStatusCode(302);
+        $this->assertRedirectRegex('~/s/sitemaps-auto/sitemapindex\.xml$~');
+        $this->dispatchUnauthenticated('/s/sitemaps-auto/sitemapindex.xml');
+        $this->assertResponseStatusCode(200);
+        $xml = simplexml_load_string($this->getResponse()->getContent());
+        $this->assertGreaterThanOrEqual(2, count($xml->sitemap));
+        $this->dispatchUnauthenticated('/s/sitemaps-auto/sitemap-1.xml');
+        $this->assertResponseStatusCode(200);
+    }
+
+    public function testResourceWithoutModificationDate(): void
+    {
+        $siteId = $this->createSite('sitemaps-dates');
+        [$itemId] = $this->createItems(1, [$siteId]);
+        $this->getApplication()->getServiceManager()->get('Omeka\Connection')
+            ->executeStatement('UPDATE resource SET modified = NULL WHERE id = ?', [$itemId]);
+
+        $this->dispatchUnauthenticated('/s/sitemaps-dates/sitemap.xml');
+        $this->assertResponseStatusCode(200);
+        $xml = simplexml_load_string($this->getResponse()->getContent());
+        $this->assertNotFalse($xml);
+        $dates = [];
+        foreach ($xml->url as $url) {
+            $dates[$this->path((string) $url->loc)] = (string) $url->lastmod;
+        }
+        $this->assertMatchesRegularExpression('~^\d{4}-\d{2}-\d{2}$~', $dates[$this->itemPath('sitemaps-dates', $itemId)]);
+    }
+
+    public function testFilesHaveAtMost50000Urls(): void
+    {
+        $this->createSite('sitemaps-a');
+        $this->createSite('sitemaps-b');
+        $this->createSite('sitemaps-c');
+        $settings = $this->settings();
+        $settings->set('sitemaps_max_entries_global', 50000);
+        $globalSitemap = $this->getApplication()->getServiceManager()->get('Sitemaps\GlobalSitemap');
+
+        $settings->set('sitemaps_duplicates', 'first');
+        $this->assertSame(50000, $globalSitemap->maxEntries());
+
+        // When all urls are listed, a resource may have one url by site.
+        $settings->set('sitemaps_duplicates', 'all');
+        $sites = count($globalSitemap->sites());
+        $this->assertGreaterThanOrEqual(3, $sites);
+        $this->assertSame(intdiv(50000, $sites), $globalSitemap->maxEntries());
+    }
+
+    public function testSiteSitemapListsTheSameUrlsThanTheGlobal(): void
+    {
+        $main = $this->createSite('sitemaps-main', true, true);
+        $sub = $this->createSite('sitemaps-sub');
+        [$shared] = $this->createItems(1, [$main, $sub]);
+        [$own] = $this->createItems(1, [$sub]);
+
+        $mainUrls = $this->urls('/s/sitemaps-main/sitemap.xml');
+        $subUrls = $this->urls('/s/sitemaps-sub/sitemap.xml');
+        $this->assertArrayHasKey($this->itemPath('sitemaps-main', $shared), $mainUrls);
+        $this->assertArrayNotHasKey($this->itemPath('sitemaps-sub', $shared), $subUrls);
+        $this->assertArrayHasKey($this->itemPath('sitemaps-sub', $own), $subUrls);
+
+        // The urls of all the sites are the ones of the global sitemap.
+        $this->assertEqualsCanonicalizing(array_keys($this->allUrls()), array_keys($mainUrls + $subUrls));
+    }
+
+    public function testWithoutGlobalSitemapEachSiteListsAllItsResources(): void
+    {
+        $main = $this->createSite('sitemaps-main', true, true);
+        $sub = $this->createSite('sitemaps-sub');
+        [$shared] = $this->createItems(1, [$main, $sub]);
+        $this->settings()->set('sitemaps_enable_global', '0');
+
+        $this->assertArrayHasKey($this->itemPath('sitemaps-sub', $shared), $this->urls('/s/sitemaps-sub/sitemap.xml'));
+        $this->dispatchUnauthenticated($this->itemPath('sitemaps-sub', $shared));
+        $this->assertNotContains($this->itemPath('sitemaps-main', $shared), $this->canonicals());
+    }
+
+    public function testHttpCache(): void
+    {
+        $siteId = $this->createSite('sitemaps-http');
+        $this->createItems(1, [$siteId]);
+
+        $this->dispatchUnauthenticated('/sitemap-1.xml');
+        $this->assertResponseStatusCode(200);
+        $headers = $this->getResponse()->getHeaders();
+        $this->assertStringContainsString('max-age=', $headers->get('Cache-Control')->getFieldValue());
+        $lastModified = $headers->get('Last-Modified')->getFieldValue();
+        $this->assertNotFalse(strtotime($lastModified));
+
+        // A search engine that revisits the sitemap gets a short answer. The
+        // header is added after the reset of the request.
+        $this->reset();
+        $this->getApplication();
+        $this->logout();
+        $this->getRequest()->getHeaders()->addHeaderLine('If-Modified-Since', $lastModified);
+        \Laminas\Test\PHPUnit\Controller\AbstractHttpControllerTestCase::dispatch('/sitemap-1.xml');
+        $this->assertResponseStatusCode(304);
+        $this->assertSame('', $this->getResponse()->getContent());
+    }
+
+    public function testCountsAreCachedUntilAResourceIsSaved(): void
+    {
+        $siteId = $this->createSite('sitemaps-counts');
+        $this->createItems(1, [$siteId]);
+        $this->dispatchUnauthenticated('/sitemapindex.xml');
+        $cache = $this->settings()->get('sitemaps_cache');
+        $this->assertIsArray($cache);
+        $this->assertNotEmpty($cache['stats']);
+
+        $this->loginAsAdmin();
+        $this->createItems(1, [$siteId]);
+        $this->assertNull($this->settings()->get('sitemaps_cache'));
     }
 
     public function testSitemapRedirectsToIndex(): void
@@ -84,7 +239,7 @@ class GlobalSitemapsControllerTest extends AbstractHttpControllerTestCase
 
     public function testIndexListsPaginatedSitemaps(): void
     {
-        $this->settings()->set('sitemaps_global_maxentries', 2);
+        $this->settings()->set('sitemaps_max_entries_global', 2);
         $siteId = $this->createSite('sitemaps-a');
         $this->createItems(3, [$siteId]);
 
@@ -218,7 +373,7 @@ class GlobalSitemapsControllerTest extends AbstractHttpControllerTestCase
         $this->assertQuery('input[type="radio"][name="sitemaps_enable_global"][value="1"][checked]');
         $this->assertQuery('input[type="radio"][name="sitemaps_duplicates"][value="first"][checked]');
         $this->assertQuery('textarea[name="sitemaps_sites_order"]');
-        $this->assertQuery('input[name="sitemaps_global_maxentries"]');
+        $this->assertQuery('input[name="sitemaps_max_entries_global"]');
     }
 
     protected function settings(): \Omeka\Settings\Settings
@@ -236,7 +391,9 @@ class GlobalSitemapsControllerTest extends AbstractHttpControllerTestCase
         ])->getContent();
         $this->siteIds[] = $site->id();
         $siteSettings = $this->getApplication()->getServiceManager()->get('Omeka\Settings\Site');
-        $siteSettings->set('sitemaps_enablesitemap', $enabled, $site->id());
+        if (!$enabled) {
+            $siteSettings->set('sitemaps_disable', true, $site->id());
+        }
         if ($locale) {
             $siteSettings->set('locale', $locale, $site->id());
         }
