@@ -81,7 +81,7 @@ class GlobalSitemap
             ->fetchAllKeyValue();
         $sites = array_filter(
             $sites,
-            fn ($id) => (bool) $this->siteSettings->get('sitemaps_enablesitemap', false, (int) $id),
+            fn ($id) => !$this->siteSettings->get('sitemaps_disable', false, (int) $id),
             ARRAY_FILTER_USE_KEY
         );
 

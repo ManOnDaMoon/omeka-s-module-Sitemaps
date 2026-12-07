@@ -97,10 +97,19 @@ class Module extends AbstractModule
     }
 
     /**
-     * Enable the global sitemap, with the preferred urls in the default site.
+     * Enable the sitemap of each site and the global sitemap, with the
+     * preferred urls in the default site.
      */
     protected function setGlobalSettings(ServiceLocatorInterface $services): void
     {
+        // The old setting was disabled by default, so a deliberate choice cannot
+        // be distinguished: the sitemap is enabled on all sites.
+        $siteSettings = $services->get('Omeka\Settings\Site');
+        foreach ($services->get('Omeka\Connection')->executeQuery('SELECT id FROM site')->fetchFirstColumn() as $siteId) {
+            $siteSettings->delete('sitemaps_enablesitemap', (int) $siteId);
+            $siteSettings->delete('sitemaps_disable', (int) $siteId);
+        }
+
         $settings = $services->get('Omeka\Settings');
         $settings->set('sitemaps_enable_global', '1');
         $settings->set('sitemaps_duplicates', 'first');
@@ -125,7 +134,7 @@ class Module extends AbstractModule
         
         foreach ($sites as $site) {
             $siteSettings->setTargetId($site->id());
-            $siteSettings->delete('sitemaps_enablesitemap');
+            $siteSettings->delete('sitemaps_disable');
             $siteSettings->delete('sitemaps_enableindex');
             $siteSettings->delete('sitemaps_maxentries');
         }
@@ -300,23 +309,19 @@ class Module extends AbstractModule
         $options['element_groups']['sitemaps'] = 'Sitemaps';
         $form->setOption('element_groups', $options['element_groups']);
         
-        $form->add(
-            array(
-                'name' => 'sitemaps_enablesitemap',
-                'type' => 'Checkbox',
-                'options' => [
-                    'element_group' => 'sitemaps',
-                    'label' => 'Enable dynamic sitemap for this site', // @translate
-                    'info' => 'Dynamically generates a sitemap.xml file at the root of the site, e.g.: https://myomekasite.com/s/slug/sitemap.xml', // @translate
-                ],
-                'attributes' => [
-                    'value' => (bool) $siteSettings->get(
-                        'sitemaps_enablesitemap',
-                        false
-                        )
-                ]
-            )
-            );
+        $form->add([
+            'name' => 'sitemaps_disable',
+            'type' => 'Checkbox',
+            'options' => [
+                'element_group' => 'sitemaps',
+                'label' => 'Disable dynamic sitemap for this site', // @translate
+                'info' => 'The sitemap is generated dynamically at the root of the site, e.g.: https://myomekasite.com/s/slug/sitemap.xml, and the site is listed in the global sitemap.', // @translate
+            ],
+            'attributes' => [
+                'id' => 'sitemaps_disable',
+                'value' => (bool) $siteSettings->get('sitemaps_disable', false),
+            ],
+        ]);
         
         $form->add(
             array(

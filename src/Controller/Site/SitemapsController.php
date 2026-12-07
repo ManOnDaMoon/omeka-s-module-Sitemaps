@@ -23,7 +23,7 @@ class SitemapsController extends AbstractActionController
         $siteSettings = $this->siteSettings();
         $siteSettings->setTargetId($site->id());
 
-        $hasSitemap = $siteSettings->get('sitemaps_enablesitemap', null);
+        $hasSitemap = !$siteSettings->get('sitemaps_disable', false);
         if (!$hasSitemap) { // Sitemap disabled for this site
             $this->response->setStatusCode(404);
             return;
@@ -58,7 +58,7 @@ class SitemapsController extends AbstractActionController
 
         $siteSettings = $this->siteSettings();
         $siteSettings->setTargetId($site->id());
-        $hasSitemap = $siteSettings->get('sitemaps_enablesitemap', null);
+        $hasSitemap = !$siteSettings->get('sitemaps_disable', false);
         if (!$hasSitemap) { // Sitemap disabled for this site
             $this->response->setStatusCode(404);
             return;
