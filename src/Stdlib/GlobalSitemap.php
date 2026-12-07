@@ -56,8 +56,17 @@ class GlobalSitemap
         $this->siteSettings = $siteSettings;
     }
 
+    /**
+     * Get the mode of the resources shared by several sites.
+     *
+     * Without global sitemap, for example when each site has its own domain,
+     * each site lists all its resources and keeps its canonical urls.
+     */
     public function mode(): string
     {
+        if (!$this->settings->get('sitemaps_enable_global', '1')) {
+            return self::MODE_ALL;
+        }
         $mode = (string) $this->settings->get('sitemaps_duplicates', self::MODE_FIRST);
         return in_array($mode, [self::MODE_FIRST, self::MODE_ALIAS, self::MODE_ALL], true)
             ? $mode
@@ -69,8 +78,11 @@ class GlobalSitemap
      *
      * A resource has one url by site of its group of translations, or one url
      * by site when all the urls are listed.
+     *
+     * @param int|null $wanted The number set by the admin, else the one of the
+     * global sitemap.
      */
-    public function maxEntries(): int
+    public function maxEntries(?int $wanted = null): int
     {
         $urlsByResource = 1;
         $sites = $this->sites();
@@ -80,7 +92,8 @@ class GlobalSitemap
             $urlsByResource = max(array_count_values(array_column($sites, 'group')));
         }
         $max = intdiv(50000, max(1, $urlsByResource));
-        return min($max, max(1, (int) $this->settings->get('sitemaps_max_entries_global', 1000)));
+        $wanted ??= (int) $this->settings->get('sitemaps_max_entries_global', 1000);
+        return min($max, max(1, $wanted));
     }
 
     /**
@@ -124,29 +137,29 @@ class GlobalSitemap
     }
 
     /**
-     * Count the resources of a section in the sites.
+     * Count the resources of a section in the sites, or listed in a site.
      */
-    public function count(string $section): int
+    public function count(string $section, ?int $siteId = null): int
     {
-        $sites = $this->sites();
+        $sites = $this->sitesFor($siteId);
         if (!$sites) {
             return 0;
         }
-        [$sql, $params, $types] = $this->sectionQuery($section, 'COUNT(*)', $sites);
+        [$sql, $params, $types] = $this->sectionQuery($section, 'COUNT(*)', $sites, $siteId);
         return (int) $this->connection->executeQuery($sql, $params, $types)->fetchOne();
     }
 
     /**
      * Get the last modification date of the resources of a section.
      */
-    public function lastModified(string $section): ?string
+    public function lastModified(string $section, ?int $siteId = null): ?string
     {
-        $sites = $this->sites();
+        $sites = $this->sitesFor($siteId);
         if (!$sites) {
             return null;
         }
         $column = $section === 'site_pages' ? 'r' : 'res';
-        [$sql, $params, $types] = $this->sectionQuery($section, "MAX(COALESCE($column.modified, $column.created))", $sites);
+        [$sql, $params, $types] = $this->sectionQuery($section, "MAX(COALESCE($column.modified, $column.created))", $sites, $siteId);
         $date = $this->connection->executeQuery($sql, $params, $types)->fetchOne();
         return $date ? substr($date, 0, 10) : null;
     }
@@ -157,16 +170,19 @@ class GlobalSitemap
      * @return array List of entries with keys "route", "params", "lastmod",
      * "alternates" (list of hreflang and route params) and "aliases" (list of
      * route params).
+     *
+     * @param int|null $siteId Only the entries listed in this site, so the
+     * sitemap of a site and the global one list the same urls.
      */
-    public function entries(string $section, int $offset, int $limit): array
+    public function entries(string $section, int $offset, int $limit, ?int $siteId = null): array
     {
-        $sites = $this->sites();
+        $sites = $this->sitesFor($siteId);
         if (!$sites) {
             return [];
         }
         return $section === 'site_pages'
-            ? $this->pageEntries($sites, $offset, $limit)
-            : $this->resourceEntries($sites, $section, $offset, $limit);
+            ? $this->pageEntries($sites, $offset, $limit, $siteId)
+            : $this->resourceEntries($sites, $section, $offset, $limit, $siteId);
     }
 
     /**
@@ -194,9 +210,9 @@ class GlobalSitemap
         return $first['slug'];
     }
 
-    protected function pageEntries(array $sites, int $offset, int $limit): array
+    protected function pageEntries(array $sites, int $offset, int $limit, ?int $siteId): array
     {
-        [$sql, $params, $types] = $this->sectionQuery('site_pages', 'r.id, r.slug, r.site_id, COALESCE(r.modified, r.created) AS lastmod', $sites);
+        [$sql, $params, $types] = $this->sectionQuery('site_pages', 'r.id, r.slug, r.site_id, COALESCE(r.modified, r.created) AS lastmod', $sites, $siteId);
         $sql .= ' ORDER BY r.id LIMIT ' . $limit . ' OFFSET ' . $offset;
         $pages = $this->connection->executeQuery($sql, $params, $types)->fetchAllAssociativeIndexed();
 
@@ -226,9 +242,9 @@ class GlobalSitemap
         return $entries;
     }
 
-    protected function resourceEntries(array $sites, string $section, int $offset, int $limit): array
+    protected function resourceEntries(array $sites, string $section, int $offset, int $limit, ?int $siteId): array
     {
-        [$sql, $params, $types] = $this->sectionQuery($section, 'res.id, COALESCE(res.modified, res.created) AS lastmod', $sites);
+        [$sql, $params, $types] = $this->sectionQuery($section, 'res.id, COALESCE(res.modified, res.created) AS lastmod', $sites, $siteId);
         $sql .= ' ORDER BY res.id LIMIT ' . $limit . ' OFFSET ' . $offset;
         $resources = $this->connection->executeQuery($sql, $params, $types)->fetchAllKeyValue();
 
@@ -253,8 +269,11 @@ class GlobalSitemap
                     ? array_map(fn ($siteId) => $routeParams($sites[$siteId]['slug'], $id), array_values(array_diff($siteIds, $listed)))
                     : [];
             }
-            foreach ($listed as $siteId) {
-                $site = $sites[$siteId];
+            foreach ($listed as $listedId) {
+                if ($siteId && $listedId !== $siteId) {
+                    continue;
+                }
+                $site = $sites[$listedId];
                 $alternates = [];
                 foreach ($siteIds as $otherId) {
                     if ($sites[$otherId]['group'] === $site['group']) {
@@ -275,10 +294,13 @@ class GlobalSitemap
 
     /**
      * Get the query of the public resources of a section in the sites.
+     *
+     * For a site, the resources are the ones listed in it: the ones that are
+     * not in a site of another group with a higher priority.
      */
-    protected function sectionQuery(string $section, string $select, array $sites): array
+    protected function sectionQuery(string $section, string $select, array $sites, ?int $siteId = null): array
     {
-        $params = ['site_ids' => array_keys($sites)];
+        $params = ['site_ids' => $siteId ? [$siteId] : array_keys($sites)];
         $types = ['site_ids' => Connection::PARAM_INT_ARRAY];
         if ($section === 'site_pages') {
             return ["SELECT $select FROM site_page r WHERE r.is_public = 1 AND r.site_id IN (:site_ids)", $params, $types];
@@ -292,7 +314,45 @@ class GlobalSitemap
                 AND EXISTS (SELECT 1 FROM $table rs WHERE rs.$column = res.id AND rs.site_id IN (:site_ids))
             SQL;
         $params['resource_type'] = $section === 'items' ? \Omeka\Entity\Item::class : \Omeka\Entity\ItemSet::class;
+        if ($siteId && $this->mode() !== self::MODE_ALL) {
+            $higherIds = [];
+            foreach ($sites as $id => $site) {
+                if ($id === $siteId) {
+                    break;
+                }
+                if ($site['group'] !== $sites[$siteId]['group']) {
+                    $higherIds[] = $id;
+                }
+            }
+            if ($higherIds) {
+                $sql .= "\n    AND NOT EXISTS (SELECT 1 FROM $table hs WHERE hs.$column = res.id AND hs.site_id IN (:higher_ids))";
+                $params['higher_ids'] = $higherIds;
+                $types['higher_ids'] = Connection::PARAM_INT_ARRAY;
+            }
+        }
         return [$sql, $params, $types];
+    }
+
+    /**
+     * Get the sites, with a site whose sitemap is requested, even private.
+     */
+    protected function sitesFor(?int $siteId): array
+    {
+        $sites = $this->sites();
+        if (!$siteId || isset($sites[$siteId])) {
+            return $sites;
+        }
+        $slug = $this->connection->fetchOne('SELECT slug FROM site WHERE id = ?', [$siteId]);
+        if ($slug === false) {
+            return [];
+        }
+        $sites[$siteId] = [
+            'id' => $siteId,
+            'slug' => $slug,
+            'locale' => strtr((string) ($this->siteSettings->get('locale', null, $siteId) ?: $this->settings->get('locale')), '_', '-'),
+            'group' => $slug,
+        ];
+        return $sites;
     }
 
     /**

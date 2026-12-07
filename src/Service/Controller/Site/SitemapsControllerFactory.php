@@ -7,16 +7,8 @@ use Psr\Container\ContainerInterface;
 
 class SitemapsControllerFactory implements FactoryInterface
 {
-    /**
-     * Instantiate sitemaps controller class with access to view renderer
-     * Service
-     *
-     * {@inheritDoc}
-     *
-     * @see \Laminas\ServiceManager\Factory\FactoryInterface::__invoke()
-     */
-    public function __invoke(ContainerInterface $container, $requestedName, ?array $options = null)
+    public function __invoke(ContainerInterface $services, $requestedName, ?array $options = null)
     {
-        return new SitemapsController($container->get('ViewRenderer'));
+        return new SitemapsController($services->get('Sitemaps\GlobalSitemap'));
     }
 }

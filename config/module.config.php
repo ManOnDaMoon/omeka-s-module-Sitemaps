@@ -26,11 +26,6 @@ return [
             'Sitemaps\GlobalSitemap' => Sitemaps\Service\Stdlib\GlobalSitemapFactory::class,
         ],
     ],
-    'controller_plugins' => [
-        'factories' => [
-            'sitemapsList' => Sitemaps\Service\ControllerPlugin\SitemapsListFactory::class,
-        ],
-    ],
     'router' => [
         'routes' => [
             // Global sitemap at the root of Omeka, enabled in the main settings.

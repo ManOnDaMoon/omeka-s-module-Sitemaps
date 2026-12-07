@@ -1,224 +1,119 @@
-<?php
+<?php declare(strict_types=1);
 
 namespace Sitemaps\Controller\Site;
 
 use Laminas\Mvc\Controller\AbstractActionController;
 use Laminas\View\Model\ViewModel;
-use Laminas\View\Renderer\PhpRenderer;
-use Laminas\Http\Headers;
 use Omeka\Api\Representation\SiteRepresentation;
+use Sitemaps\Stdlib\GlobalSitemap;
 
+/**
+ * Sitemap of a site, with the same urls than the global sitemap for this site.
+ *
+ * When the site has more entries than a sitemap, the sitemap is an index of
+ * paginated sitemaps.
+ */
 class SitemapsController extends AbstractActionController
 {
-    protected $viewRenderer;
+    /**
+     * @var \Sitemaps\Stdlib\GlobalSitemap
+     */
+    protected $globalSitemap;
 
-    public function __construct(PhpRenderer $viewRenderer)
+    public function __construct(GlobalSitemap $globalSitemap)
     {
-        $this->viewRenderer = $viewRenderer;
+        $this->globalSitemap = $globalSitemap;
     }
 
     public function indexAction()
     {
         $site = $this->currentSite();
-
-        $siteSettings = $this->siteSettings();
-        $siteSettings->setTargetId($site->id());
-
-        $hasSitemap = !$siteSettings->get('sitemaps_disable', false);
-        if (!$hasSitemap) { // Sitemap disabled for this site
-            $this->response->setStatusCode(404);
-            return;
+        if ($this->siteSettings()->get('sitemaps_disable', false)) {
+            return $this->notFoundAction();
         }
 
-        $hasIndex = $this->hasIndex($site, (int) $siteSettings->get('sitemaps_max_entries', 500));
-        if (!$hasIndex) {
-            // Redirect to sitemap action
+        $parts = $this->parts($site);
+        if (array_sum($parts) <= 1) {
             return $this->redirect()->toRoute('site/sitemap', ['site-slug' => $site->slug()]);
         }
 
-        $sitemaps = $this->sitemapsList($site, (int) $siteSettings->get('sitemaps_max_entries', 500));
+        $sitemaps = [];
+        $number = 0;
+        foreach ($parts as $section => $count) {
+            $lastmod = $this->globalSitemap->lastModified($section, $site->id());
+            for ($i = 0; $i < $count; $i++) {
+                $sitemaps[] = [
+                    'url' => $this->url()->fromRoute('site/sitemap', ['site-slug' => $site->slug(), 'sitemap-page' => ++$number], ['force_canonical' => true]),
+                    'lastmod' => $lastmod,
+                ];
+            }
+        }
 
-        /** @var \Laminas\View\Model\ViewModel $view */
-        $view = new ViewModel();
-        $view->setTemplate('site/sitemap-index');
-        $view->setVariable('sitemaps', $sitemaps);
-        $view->setTerminal(true);
-
-        /** @var \Laminas\Http\Headers $headers */
-        $headers = $this->response->getHeaders();
-        $headers->addHeaderLine('Content-Type','application/xml');
-        
-        return $view;
+        return $this->xml(new ViewModel(['sitemaps' => $sitemaps]), 'site/sitemap-index');
     }
 
     public function sitemapAction()
     {
         $site = $this->currentSite();
-
-        $sitemapPage = (int) $this->params('sitemap-page');
-
-        $siteSettings = $this->siteSettings();
-        $siteSettings->setTargetId($site->id());
-        $hasSitemap = !$siteSettings->get('sitemaps_disable', false);
-        if (!$hasSitemap) { // Sitemap disabled for this site
-            $this->response->setStatusCode(404);
-            return;
+        if ($this->siteSettings()->get('sitemaps_disable', false)) {
+            return $this->notFoundAction();
         }
 
-        $hasIndex = $this->hasIndex($site, (int) $siteSettings->get('sitemaps_max_entries', 500));
-
-        if ($hasIndex && !$sitemapPage) {
-            // Requesting sitemap.xml in a context of indexed sitemap without page parameter - Redirect to sitemapindex.xml
+        $number = (int) $this->params('sitemap-page');
+        $parts = $this->parts($site);
+        $hasIndex = array_sum($parts) > 1;
+        if ($hasIndex && !$number) {
             return $this->redirect()->toRoute('site/sitemapindex', ['site-slug' => $site->slug()]);
         }
-        if (!$hasIndex && $sitemapPage) {
-            // Requesting a page in a context of unindexed sitemap
-            $this->response->setStatusCode(404);
-            return;
-        }
 
-        /** @var \Laminas\View\Model\ViewModel $view */
-        $view = new ViewModel();
-        $view->setTemplate('site/sitemap');
-        $view->setVariable('site', $site);
-        $view->setTerminal(true);
-        $entries = [];
-
+        $maxEntries = $this->maxEntries();
         if (!$hasIndex) {
-            // Simple Sitemap file with all content - Faster to run
-
-            $pages = $site->pages();
-
-            $query = ['site_id' => $site->id()];
-            $response = $this->api()->search('items', $query);
-            $items = $response->getContent();
-
-            $query = ['site_id' => $site->id()];
-            $response = $this->api()->search('item_sets', $query);
-            $response->getTotalResults();
-            $itemsets = $response->getContent();
-
-            $entries = array_merge($pages, $items, $itemsets);           
-            
-            $view->setVariable('entries', $entries);
-            
-            /** @var \Laminas\Http\Headers $headers */
-            $headers = $this->response->getHeaders();
-            $headers->addHeaderLine('Content-Type','application/xml');
-            
-            return $view; 
-            
-        } else {
-            $maxEntries = (int) $siteSettings->get('sitemaps_max_entries', 500);
-
-            // Fetch pages count and last mod date
-            $query = [
-                'site_id' => $site->id(),
-                'sort_by' => 'modified',
-                'sort_order' => 'desc',
-                'limit' => 0,
-            ];
-            $response = $this->api()->search('site_pages', $query);
-            $pagesCount = $response->getTotalResults();
-            $pagesSitemapsCount = intdiv($pagesCount, $maxEntries) + (($pagesCount % $maxEntries) > 0 ? 1 : 0);
-
-            // If $sitemapPage <= this count, return the page! Else continue
-            if ($sitemapPage <= $pagesSitemapsCount) {
-                $query = [
-                    'site_id' => $site->id(),
-                    'sort_by' => 'modified',
-                    'sort_order' => 'desc',
-                    'limit' => $maxEntries,
-                    'offset' => (($sitemapPage - 1) * $maxEntries),
-                ];
-                $response = $this->api()->search('site_pages', $query);
-                $entries = $response->getContent();
-                $view->setVariable('entries', $entries);
-                
-                /** @var \Laminas\Http\Headers $headers */
-                $headers = $this->response->getHeaders();
-                $headers->addHeaderLine('Content-Type','application/xml');
-                
-                return $view;
+            if ($number) {
+                return $this->notFoundAction();
             }
-
-            $query = [
-                'site_id' => $site->id(),
-                'sort_by' => 'modified',
-                'sort_order' => 'desc',
-                'limit' => 0,
-            ];
-            $response = $this->api()->search('item_sets', $query);
-            $itemsetsCount = $response->getTotalResults();
-            $itemsetsSitemapsCount = intdiv($itemsetsCount, $maxEntries) + (($itemsetsCount % $maxEntries) > 0 ? 1 : 0);
-
-            // If $sitemapPage <= this count, return the page! Else continue
-            if ($sitemapPage <= $pagesSitemapsCount + $itemsetsSitemapsCount) {
-                $query = [
-                    'site_id' => $site->id(),
-                    'sort_by' => 'modified',
-                    'sort_order' => 'desc',
-                    'limit' => $maxEntries,
-                    'offset' => (($sitemapPage - $pagesSitemapsCount - 1) * $maxEntries),
-                ];
-                $response = $this->api()->search('item_sets', $query);
-                $entries = $response->getContent();
-                $view->setVariable('entries', $entries);
-                
-                /** @var \Laminas\Http\Headers $headers */
-                $headers = $this->response->getHeaders();
-                $headers->addHeaderLine('Content-Type','application/xml');
-                
-                return $view;
+            $entries = [];
+            foreach (GlobalSitemap::SECTIONS as $section) {
+                $entries = array_merge($entries, $this->globalSitemap->entries($section, 0, $maxEntries, $site->id()));
             }
-
-            $query = [
-                'site_id' => $site->id(),
-                'limit' => 1,
-                'sort_by' => 'modified',
-                'sort_order' => 'desc',
-            ];
-            $response = $this->api()->search('items', $query);
-            $itemsCount = $response->getTotalResults();
-            $itemsSitemapsCount = intdiv($itemsCount, $maxEntries) + (($itemsCount % $maxEntries) > 0 ? 1 : 0);
-
-            // If $sitemapPage <= this count, return the page! Else continue
-            if ($sitemapPage <= $pagesSitemapsCount + $itemsetsSitemapsCount + $itemsSitemapsCount) {
-                $query = [
-                    'site_id' => $site->id(),
-                    'sort_by' => 'modified',
-                    'sort_order' => 'desc',
-                    'limit' => $maxEntries,
-                    'offset' => (($sitemapPage - $pagesSitemapsCount - $itemsetsSitemapsCount - 1) * $maxEntries),
-                ];
-                $response = $this->api()->search('items', $query);
-                $entries = $response->getContent();
-                $view->setVariable('entries', $entries);
-                
-                /** @var \Laminas\Http\Headers $headers */
-                $headers = $this->response->getHeaders();
-                $headers->addHeaderLine('Content-Type','application/xml');
-                
-                return $view;
-            }
-
-            if (count($entries) == 0) {
-                // Requesting a non existing page
-                $this->response->setStatusCode(404);
-                return;
-            }
+            return $this->xml(new ViewModel(['entries' => $entries]), 'sitemaps/global-sitemap');
         }
+
+        foreach ($parts as $section => $count) {
+            if ($number <= $count) {
+                $entries = $this->globalSitemap->entries($section, ($number - 1) * $maxEntries, $maxEntries, $site->id());
+                return $this->xml(new ViewModel(['entries' => $entries]), 'sitemaps/global-sitemap');
+            }
+            $number -= $count;
+        }
+        return $this->notFoundAction();
+    }
+
+    protected function maxEntries(): int
+    {
+        return $this->globalSitemap->maxEntries((int) $this->siteSettings()->get('sitemaps_max_entries', 500));
     }
 
     /**
-     * Check if the site has more entries than a single sitemap may contain.
+     * Get the number of sitemaps by section, or one when the site is small.
      */
-    protected function hasIndex(SiteRepresentation $site, int $maxEntries): bool
+    protected function parts(SiteRepresentation $site): array
     {
-        $total = 0;
-        foreach (['site_pages', 'item_sets', 'items'] as $resourceName) {
-            $total += $this->api()->search($resourceName, ['site_id' => $site->id(), 'limit' => 0])->getTotalResults();
+        $maxEntries = $this->maxEntries();
+        $counts = [];
+        foreach (GlobalSitemap::SECTIONS as $section) {
+            $counts[$section] = $this->globalSitemap->count($section, $site->id());
         }
-        return $total > max(1, $maxEntries);
+        if (array_sum($counts) <= $maxEntries) {
+            return ['all' => 1];
+        }
+        return array_map(fn ($count) => (int) ceil($count / $maxEntries), $counts);
+    }
+
+    protected function xml(ViewModel $view, string $template): ViewModel
+    {
+        $this->getResponse()->getHeaders()->addHeaderLine('Content-Type', 'application/xml');
+        return $view
+            ->setTemplate($template)
+            ->setTerminal(true);
     }
 }
