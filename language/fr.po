@@ -12,15 +12,15 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "X-Generator: Poedit 3.6\n"
 
-#: Module.php:143
+#: Module.php:171
 msgid "Sitemaps"
 msgstr "Sitemaps"
 
-#: Module.php:151
+#: Module.php:179
 msgid "Enable global sitemap"
 msgstr "Activer le sitemap global"
 
-#: Module.php:156
+#: Module.php:184
 msgid ""
 "Generates a sitemap index at the root of Omeka, e.g. https://myomekasite.com/"
 "sitemapindex.xml, with the urls of the public sites where the sitemap is "
@@ -30,39 +30,39 @@ msgstr ""
 "myomekasite.com/sitemapindex.xml, avec les URL des sites publics où le "
 "sitemap est activé. L’adresse https://myomekasite.com/sitemap.xml y redirige."
 
-#: Module.php:169
+#: Module.php:197
 msgid "Resources shared by several sites"
 msgstr "Ressources partagées entre plusieurs sites"
 
-#: Module.php:170
+#: Module.php:198
 msgid ""
 "The preferred url is the one of the first site that contains the resource. "
 "It is used as canonical url too. The sites grouped as translations by the "
 "module Internationalisation are linked with hreflang in all cases."
 msgstr ""
-"L’URL préférée est celle du premier site qui contient la ressource. Elle est "
-"aussi utilisée comme URL canonique. Les sites groupés comme traductions par "
+"L’url préférée est celle du premier site qui contient la ressource. Elle est "
+"aussi utilisée comme url canonique. Les sites groupés comme traductions par "
 "le module Internationalisation sont liés par hreflang dans tous les cas."
 
-#: Module.php:172
+#: Module.php:200
 msgid "Preferred url only (recommended by Google)"
-msgstr "URL préférée seulement (recommandé par Google)"
+msgstr "Url préférée seulement (recommandé par Google)"
 
-#: Module.php:173
+#: Module.php:201
 msgid ""
 "Preferred url, with the other ones as alternate links (ignored by Google)"
 msgstr ""
-"URL préférée, avec les autres en liens alternatifs (ignorés par Google)"
+"Url préférée, avec les autres en liens alternatifs (ignorés par Google)"
 
-#: Module.php:174
+#: Module.php:202
 msgid "All urls, without canonical url"
-msgstr "Toutes les URL, sans URL canonique"
+msgstr "Toutes les url, sans url canonique"
 
-#: Module.php:189
+#: Module.php:217
 msgid "Order of the sites for the preferred url"
-msgstr "Ordre des sites pour l’URL préférée"
+msgstr "Ordre des sites pour l’url préférée"
 
-#: Module.php:190
+#: Module.php:218
 msgid ""
 "List of site slugs, separated by a space or a new line. The sites that are "
 "not listed follow, the default site first, then by id. For example, set the "
@@ -72,56 +72,47 @@ msgstr ""
 "Liste des identifiants (slugs) de sites, séparés par une espace ou un saut "
 "de ligne. Les sites non listés suivent, le site par défaut d’abord, puis par "
 "id. Par exemple, placer les sous-sites d’abord pour que les ressources aient "
-"leur URL préférée dans leur site spécifique, et non dans le site principal "
+"leur url préférée dans leur site spécifique, et non dans le site principal "
 "qui les regroupe tous."
 
-#: Module.php:204
+#: Module.php:232
 msgid "Resources by file of the global sitemap"
 msgstr "Ressources par fichier du sitemap global"
 
-#: Module.php:205
+#: Module.php:233
 msgid ""
 "All the urls are listed, in paginated files. A resource of sites grouped as "
 "translations has one url by language."
 msgstr ""
-"Toutes les URL sont listées, dans des fichiers paginés. Une ressource de "
-"sites groupés comme traductions a une URL par langue."
+"Toutes les url sont listées, dans des fichiers paginés. Une ressource de "
+"sites groupés comme traductions a une url par langue."
 
-#: Module.php:309
-msgid "Enable dynamic sitemap for this site"
-msgstr "Activer la génération dynamique du fichier sitemap pour ce site"
+#: Module.php:341
+msgid "Exclude this site from the sitemaps"
+msgstr "Exclure ce site des sitemaps"
 
-#: Module.php:310
+#: Module.php:342
 msgid ""
-"Dynamically generates a sitemap.xml file at the root of the site, e.g.: "
-"https://myomekasite.com/s/slug/sitemap.xml"
+"Remove the sitemap of the site (e.g. https://myomekasite.com/s/slug/"
+"sitemap.xml) and its urls from the global sitemap. The resources shared with "
+"other sites get their preferred url in the next site. Private sites are "
+"always excluded."
 msgstr ""
-"Génère dynamiquement un fichier sitemap.xml à la racine du site, ex. : "
-"https://monsiteomeka.com/s/slug/sitemap.xml"
+"Supprime le sitemap du site (ex. https://monsiteomeka.com/s/slug/"
+"sitemap.xml) et ses urls du sitemap global. Les ressources partagées avec "
+"d’autres sites ont leur url préférée dans le site suivant. Les sites privés "
+"sont toujours exclus."
 
-#: Module.php:327
-msgid "Enable sitemap index"
-msgstr "Activer la pagination du fichier sitemap"
-
-#: Module.php:328
-msgid ""
-"Use this setting if you have a large number of items and pages (i.e. more "
-"than 500). A https://myomekasite.com/s/slug/sitemapindex.xml file will be "
-"generated with a list of paginated sitemaps."
-msgstr ""
-"Activez cette option si vous avez un grand nombre de contenus et de pages "
-"(généralement plus de 500 en tout). Un fichier https://myomekasite.com/s/"
-"slug/sitemapindex.xml sera généré avec une liste de fichiers sitemaps "
-"secondaires en fonction du nombre d'entrées maximum paramétré ci-dessous"
-
-#: Module.php:343
+#: Module.php:354
 msgid "Sitemap max entry count"
 msgstr "Nombre d'entrées maximum"
 
-#: Module.php:344
+#: Module.php:355
 msgid ""
-"Use this setting to control how many entry lines will contain a single "
-"sitemap file when using indexing"
+"When the site has more pages, item sets and items, the sitemap is an index "
+"(https://myomekasite.com/s/slug/sitemapindex.xml) of paginated sitemaps with "
+"this number of entries."
 msgstr ""
-"Renseignez ici le nombre de lignes maximum que contiendra chaque fichier "
-"individuel dans le cas où la pagination du fichier sitemap est activée"
+"Quand le site a plus de pages, collections et contenus, le sitemap est un "
+"index (https://monsiteomeka.com/s/slug/sitemapindex.xml) de sitemaps paginés "
+"avec ce nombre d’entrées."
